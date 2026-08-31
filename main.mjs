@@ -6,7 +6,7 @@
 //      orca-quick-prompts.json): воркер сам поднимает страницу — она имеет
 //      доступ к хосту и умеет вставлять промпт в терминал одним кликом.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { startPromptsServer } from './scripts/prompts-server.mjs'
@@ -86,6 +86,50 @@ export const BUILTIN = {
   }
 }
 
+// ---- Quick Commands из настроек Orca -----------------------------------------
+
+// Orca хранит быстрые команды в профиле: %APPDATA%/Orca/profiles/<id>/orca-data.json
+// (ключ terminalQuickCommands). Читаем best-effort, только для чтения.
+let orcaCommandsCache = null
+let orcaCommandsAt = 0
+
+export function orcaQuickCommands(maxAgeMs = 30_000) {
+  if (orcaCommandsCache && Date.now() - orcaCommandsAt < maxAgeMs) return orcaCommandsCache
+  orcaCommandsCache = []
+  try {
+    const home = process.env.USERPROFILE || process.env.HOME || ''
+    const appData = process.env.APPDATA || (home ? join(home, 'AppData', 'Roaming') : null)
+    if (!appData) return orcaCommandsCache
+    const profilesDir = join(appData, 'Orca', 'profiles')
+    for (const profile of readdirSync(profilesDir)) {
+      const file = join(profilesDir, profile, 'orca-data.json')
+      let data
+      try {
+        data = JSON.parse(readFileSync(file, 'utf8'))
+      } catch {
+        continue
+      }
+      const commands = data?.terminalQuickCommands
+      if (!Array.isArray(commands)) continue
+      for (const command of commands) {
+        const text = typeof command.prompt === 'string' ? command.prompt : command.command
+        if (typeof text !== 'string' || !text.trim()) continue
+        orcaCommandsCache.push({
+          id: `orca:${command.id}`,
+          label: typeof command.label === 'string' ? command.label : command.id,
+          agent: typeof command.agent === 'string' ? command.agent : '',
+          text,
+          enter: false
+        })
+      }
+    }
+  } catch {
+    // нет доступа к профилям — просто пустой список
+  }
+  orcaCommandsAt = Date.now()
+  return orcaCommandsCache
+}
+
 // ---- сервер библиотеки -------------------------------------------------------
 
 let library = null // { url, close }
@@ -111,6 +155,7 @@ async function ensureLibraryServer(orca, { autoOpen = false } = {}) {
   try {
     library = await startPromptsServer({
       orca,
+      orcaQuickCommands: () => orcaQuickCommands(),
       promptsPath: promptsPath().user,
       loadPrompts,
       savePrompts,

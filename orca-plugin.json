@@ -3,7 +3,7 @@
   "id": "quick-prompts",
   "publisher": "noobitoo",
   "name": "Quick Prompts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One-click prompt snippets for agent terminals: side panel, palette commands, and your own prompt library.",
   "engines": { "orca": ">=1.4.0" },
   "pluginApi": 1,

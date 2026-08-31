@@ -22,7 +22,25 @@ function readJson(path) {
   }
 }
 
-function page(prompts, promptsFile, notice = '') {
+function page(prompts, promptsFile, orcaCommands = [], notice = '') {
+  const orcaCards = orcaCommands
+    .map(
+      (p) => `
+  <div class="card prompt" data-id="${esc(p.id)}">
+    <div class="head">
+      <strong>${esc(p.label)}</strong>
+      <span class="row">
+        <button class="ghost small insert" data-id="${esc(p.id)}" title="Вставить в первый терминал фокусного воркспейса">⤓ Вставить</button>
+      </span>
+    </div>
+    <pre class="text">${esc(p.text)}</pre>
+    <div class="hint">из настроек Orca${p.agent ? ' · агент: ' + esc(p.agent) : ''}</div>
+  </div>`
+    )
+    .join('\n')
+  const orcaSection = orcaCommands.length
+    ? `<h2 style="font-size:14px;margin:18px 0 8px;">Quick Commands из Orca <span class="hint">(читаются из настроек, только вставка)</span></h2>${orcaCards}`
+    : ''
   const list = prompts
     .map(
       (p) => `
@@ -88,7 +106,8 @@ function page(prompts, promptsFile, notice = '') {
 (работает, когда страница открыта из воркера). Кнопки доступны и в панели Orca,
 но только для встроенного набора.</p>
 ${notice ? `<div class="notice">${esc(notice)}</div>` : ''}
-<div id="list">${prompts.length ? list : '<p class="empty">Промптов пока нет — добавьте первый ниже.</p>'}</div>
+<div id="list">${prompts.length ? list : '<p class="empty">Своих промптов пока нет — добавьте первый ниже.</p>'}
+${orcaSection}</div>
 
 <div class="card">
   <h2 style="font-size:14px;margin:0 0 6px;">Добавить / обновить</h2>
@@ -190,6 +209,7 @@ export async function startPromptsServer(options = {}) {
     writeFileSync(promptsPath, JSON.stringify(list, null, 2) + '\n')
   })
   const insertIntoFocused = options.insertIntoFocused ?? null
+  const orcaQuickCommands = options.orcaQuickCommands ?? (() => [])
 
   const server = createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/health') {
@@ -199,7 +219,7 @@ export async function startPromptsServer(options = {}) {
     }
     if (req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-      res.end(page(loadPrompts(), promptsPath))
+      res.end(page(loadPrompts(), promptsPath, orcaQuickCommands()))
       return
     }
     if (req.method !== 'POST') {
@@ -243,6 +263,23 @@ export async function startPromptsServer(options = {}) {
     }
 
     if (req.url === '/api/insert') {
+      if (String(data.id ?? '').startsWith('orca:')) {
+        const command = orcaQuickCommands().find((p) => p.id === data.id)
+        if (!command) {
+          res.writeHead(404, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ ok: false, error: 'не найден' }))
+          return
+        }
+        try {
+          const { terminalId } = await insertIntoFocused(command.text, command.enter)
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ ok: true, terminalId }))
+        } catch (error) {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ ok: false, text: command.text, error: String(error?.message ?? error) }))
+        }
+        return
+      }
       const prompt = prompts.find((p) => p.id === data.id)
       if (!prompt) {
         res.writeHead(404, { 'content-type': 'application/json' })

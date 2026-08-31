@@ -11,11 +11,12 @@
   }
   h1 { font-size: 14px; margin: 0 0 4px; }
   .hint { color: var(--muted-foreground, #999); font-size: 12px; margin: 4px 0 10px; line-height: 1.45; }
-  select {
+  select, textarea {
     width: 100%; margin: 4px 0 10px; padding: 6px 8px; border-radius: 6px;
     border: 1px solid var(--border, #555); background: var(--secondary, #2a2a2a);
     color: var(--foreground, #ddd); font: inherit;
   }
+  textarea { min-height: 64px; resize: vertical; font-size: 12.5px; }
   .group { margin: 14px 0 4px; text-transform: uppercase; letter-spacing: .07em;
            font-size: 10.5px; color: var(--muted-foreground, #999); }
   button {
@@ -26,10 +27,12 @@
   }
   button:hover { border-color: var(--accent, #4f7cff); }
   button small { display: block; color: var(--muted-foreground, #999); font-size: 11px; margin-top: 2px; }
-  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+  button.inline { width: auto; padding: 4px 10px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; flex-wrap: wrap; }
   .row label { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted-foreground, #999); }
   .status { margin-top: 8px; min-height: 1.3em; font-size: 12px; color: var(--muted-foreground, #999);
             white-space: pre-wrap; }
+  .status.error { color: #ff9c9c; }
   .divider { border: 0; border-top: 1px solid var(--border, #444); margin: 14px 0; }
 </style>
 </head>
@@ -39,10 +42,16 @@
      Enter не нажимается — прочитайте, поправьте и отправьте сами.</p>
 
   <label class="hint" for="terminals">Терминал агента</label>
-  <select id="terminals"><option value="">— обновите —</option></select>
+  <select id="terminals"><option value="">— нажмите «Обновить» —</option></select>
   <div class="row">
-    <button class="ghost" id="refresh" style="width:auto;padding:4px 10px;">Обновить</button>
+    <button class="inline" id="refresh">Обновить</button>
     <label><input type="checkbox" id="autoEnter"> сразу отправлять (Enter)</label>
+  </div>
+
+  <div class="card">
+    <label class="hint" for="freeText"><b>Свой текст</b> — введите любой промпт и вставьте:</label>
+    <textarea id="freeText" placeholder="Например: проверь последние изменения и предложи, что улучшить"></textarea>
+    <button class="inline" id="insertFree">⤓ Вставить свой текст</button>
   </div>
 
   <div class="group">Ревью и качество · RU</div>
@@ -88,10 +97,53 @@
 
 <script>
   'use strict'
-  var seq = 0
-  var pending = {}
   var statusEl = document.getElementById('status')
   var termsEl = document.getElementById('terminals')
+
+  // Самодиагностика: любые ошибки JS видны прямо в панели.
+  window.addEventListener('error', function (event) {
+    statusEl.textContent = 'JS ERROR: ' + (event.message || 'неизвестная ошибка')
+    statusEl.className = 'status error'
+  })
+
+  function say(text, isError) {
+    statusEl.textContent = text
+    statusEl.className = isError ? 'status error' : 'status'
+  }
+
+  var seq = 0
+  var pending = {}
+
+  function call(action, params) {
+    return new Promise(function (resolve) {
+      var requestId = 'req-' + ++seq
+      pending[requestId] = resolve
+      try {
+        window.parent.postMessage(
+          { type: 'orca-panel-action', requestId: requestId, action: action, params: params },
+          '*'
+        )
+      } catch (error) {
+        resolve({ ok: false, error: 'postMessage: ' + String(error) })
+      }
+      // Мост обязан ответить; если за 8 секунд ответа нет — фиксируем это.
+      setTimeout(function () {
+        if (pending[requestId]) {
+          delete pending[requestId]
+          resolve({ ok: false, error: 'хост не ответил за 8с (мост недоступен)' })
+        }
+      }, 8000)
+    })
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event.data
+    if (!data || data.type !== 'orca-panel-action-result') return
+    var resolve = pending[data.requestId]
+    if (!resolve) return
+    delete pending[data.requestId]
+    resolve(data)
+  })
 
   var PROMPTS = {
     'review-ru': 'Проведи ревью текущих изменений: найди баги, граничные случаи и проблемы безопасности. На каждое замечание предложи конкретный фикс.',
@@ -108,67 +160,66 @@
     'continue-en': 'Continue. If anything is blocking you, briefly describe what you need.'
   }
 
-  function call(action, params) {
-    return new Promise(function (resolve) {
-      var requestId = 'req-' + ++seq
-      pending[requestId] = resolve
-      window.parent.postMessage(
-        { type: 'orca-panel-action', requestId: requestId, action: action, params: params },
-        '*'
-      )
-    })
-  }
-
-  window.addEventListener('message', function (event) {
-    var data = event.data
-    if (!data || data.type !== 'orca-panel-action-result') return
-    var resolve = pending[data.requestId]
-    if (!resolve) return
-    delete pending[data.requestId]
-    resolve(data)
-  })
-
   function refreshTerminals() {
+    say('Запрашиваю терминалы воркспейса…')
     call('workspace.readContext').then(function (result) {
-      if (!result.ok || !result.value) {
-        statusEl.textContent = result.ok
-          ? 'Нет фокусного воркспейса — откройте воркспейс с агентом.'
-          : 'Ошибка: ' + (result.error || result.errorCode)
-        termsEl.innerHTML = ''
+      if (!result.ok) {
+        say('readContext: ' + (result.error || result.errorCode), true)
+        return
+      }
+      if (!result.value) {
+        say('Нет фокусного воркспейса — кликните в окно воркспейса с агентом и нажмите «Обновить».', true)
         return
       }
       var terminals = result.value.terminals || []
       termsEl.innerHTML = ''
       if (!terminals.length) {
         termsEl.appendChild(new Option('— в воркспейсе нет терминалов —', ''))
-        statusEl.textContent = 'Откройте терминал агента в воркспейсе «' + result.value.displayName + '».'
+        say('В воркспейсе «' + result.value.displayName + '» нет открытых терминалов. Откройте терминал агента и нажмите «Обновить».', true)
         return
       }
       terminals.forEach(function (terminal) {
         termsEl.appendChild(new Option(terminal.id, terminal.id))
       })
-      statusEl.textContent = 'Воркспейс: ' + result.value.displayName + ' (' + result.value.branch + ')'
+      say('Воркспейс: ' + result.value.displayName + ' · терминалов: ' + terminals.length)
+    })
+  }
+
+  function insertText(text, enter) {
+    var terminalId = termsEl.value
+    if (!terminalId) {
+      say('Сначала выберите терминал агента (кнопка «Обновить»).', true)
+      return
+    }
+    call('terminal.sendText', { terminalId: terminalId, text: text, enter: enter }).then(function (result) {
+      if (!result.ok) {
+        say('sendText: ' + (result.error || result.errorCode), true)
+        return
+      }
+      say(result.value && result.value.accepted !== false
+        ? 'Вставлено в ' + terminalId + (enter ? ' и отправлено' : '') + '. Проверьте терминал.'
+        : 'Терминал ' + terminalId + ' отклонил ввод.', false)
     })
   }
 
   document.getElementById('refresh').addEventListener('click', refreshTerminals)
   refreshTerminals()
 
+  document.getElementById('insertFree').addEventListener('click', function () {
+    var box = document.getElementById('freeText')
+    var text = box.value
+    if (!text.trim()) {
+      say('Пустой текст.', true)
+      return
+    }
+    insertText(text, document.getElementById('autoEnter').checked)
+    box.value = ''
+  })
+
   var promptButtons = document.querySelectorAll('button[data-prompt]')
   for (var i = 0; i < promptButtons.length; i++) {
     promptButtons[i].addEventListener('click', function () {
-      var terminalId = termsEl.value
-      if (!terminalId) {
-        statusEl.textContent = 'Сначала выберите терминал агента (кнопка «Обновить»).'
-        return
-      }
-      var text = PROMPTS[this.getAttribute('data-prompt')]
-      var enter = document.getElementById('autoEnter').checked
-      call('terminal.sendText', { terminalId: terminalId, text: text, enter: enter }).then(function (result) {
-        statusEl.textContent = result.ok
-          ? (result.value.accepted ? 'Вставлено в ' + terminalId : 'Терминал отклонил ввод')
-          : 'Ошибка: ' + (result.error || result.errorCode)
-      })
+      insertText(PROMPTS[this.getAttribute('data-prompt')], document.getElementById('autoEnter').checked)
     })
   }
 </script>
