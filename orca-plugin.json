@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 1,
+  "id": "quick-prompts",
+  "publisher": "noobitoo",
+  "name": "Quick Prompts",
+  "version": "0.1.0",
+  "description": "One-click prompt snippets for agent terminals: side panel, palette commands, and your own prompt library.",
+  "engines": { "orca": ">=1.4.0" },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "panels": [
+      { "id": "prompts", "title": "Quick Prompts", "icon": "zap", "entry": "panel.html" }
+    ],
+    "commands": [
+      { "id": "open-library", "title": "Quick Prompts: Open prompt library" },
+      { "id": "insert-review", "title": "Quick Prompts: Insert code review prompt", "context": "worktree" },
+      { "id": "insert-tests", "title": "Quick Prompts: Insert write-tests prompt", "context": "worktree" },
+      { "id": "insert-commit", "title": "Quick Prompts: Insert commit message prompt", "context": "worktree" }
+    ],
+    "events": []
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "terminal:send" },
+    { "kind": "storage" },
+    { "kind": "settings:own" }
+  ]
+}

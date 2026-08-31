@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Quick Prompts</title>
+<style>
+  /* Хост прокидывает дизайн-токены Orca как CSS custom properties. */
+  body {
+    margin: 0; padding: 12px; font-family: system-ui, sans-serif; font-size: 13px;
+    color: var(--foreground, #ddd); background: var(--background, transparent);
+  }
+  h1 { font-size: 14px; margin: 0 0 4px; }
+  .hint { color: var(--muted-foreground, #999); font-size: 12px; margin: 4px 0 10px; line-height: 1.45; }
+  select {
+    width: 100%; margin: 4px 0 10px; padding: 6px 8px; border-radius: 6px;
+    border: 1px solid var(--border, #555); background: var(--secondary, #2a2a2a);
+    color: var(--foreground, #ddd); font: inherit;
+  }
+  .group { margin: 14px 0 4px; text-transform: uppercase; letter-spacing: .07em;
+           font-size: 10.5px; color: var(--muted-foreground, #999); }
+  button {
+    display: block; width: 100%; text-align: left; margin: 5px 0; padding: 7px 10px;
+    border: 1px solid var(--border, #555); border-radius: 8px;
+    background: var(--secondary, #2a2a2a); color: var(--foreground, #ddd);
+    cursor: pointer; font: inherit; line-height: 1.35;
+  }
+  button:hover { border-color: var(--accent, #4f7cff); }
+  button small { display: block; color: var(--muted-foreground, #999); font-size: 11px; margin-top: 2px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+  .row label { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted-foreground, #999); }
+  .status { margin-top: 8px; min-height: 1.3em; font-size: 12px; color: var(--muted-foreground, #999);
+            white-space: pre-wrap; }
+  .divider { border: 0; border-top: 1px solid var(--border, #444); margin: 14px 0; }
+</style>
+</head>
+<body>
+  <h1>Quick Prompts ⚡</h1>
+  <p class="hint">Клик по промпту вставляет текст в терминал агента выбранного воркспейса.
+     Enter не нажимается — прочитайте, поправьте и отправьте сами.</p>
+
+  <label class="hint" for="terminals">Терминал агента</label>
+  <select id="terminals"><option value="">— обновите —</option></select>
+  <div class="row">
+    <button class="ghost" id="refresh" style="width:auto;padding:4px 10px;">Обновить</button>
+    <label><input type="checkbox" id="autoEnter"> сразу отправлять (Enter)</label>
+  </div>
+
+  <div class="group">Ревью и качество · RU</div>
+  <button data-prompt="review-ru">🔍 Ревью изменений
+    <small>баги, граничные случаи, безопасность + конкретные фиксы</small></button>
+  <button data-prompt="tests-ru">🧪 Написать тесты
+    <small>happy path и граничные случаи для последних изменений</small></button>
+  <button data-prompt="security-ru">🛡 Проверка безопасности
+    <small>инъекции, секреты, обработка ошибок</small></button>
+
+  <div class="group">Понимание и план · RU</div>
+  <button data-prompt="explain-ru">💡 Объяснить последний коммит
+    <small>что делает и зачем — простыми словами</small></button>
+  <button data-prompt="plan-ru">🗺 Разбить задачу на шаги
+    <small>план работ перед реализацией</small></button>
+  <button data-prompt="refactor-ru">🧹 Предложить рефакторинг
+    <small>дубли, именование, сложность — без смены поведения</small></button>
+
+  <div class="group">Финал · RU</div>
+  <button data-prompt="commit-ru">✍️ Commit message
+    <small>conventional commits по текущим изменениям</small></button>
+  <button data-prompt="continue-ru">▶️ Продолжай
+    <small>или опиши, что блокирует</small></button>
+
+  <hr class="divider">
+
+  <div class="group">Review & quality · EN</div>
+  <button data-prompt="review-en">🔍 Review the diff
+    <small>bugs, edge cases, security + concrete fixes</small></button>
+  <button data-prompt="tests-en">🧪 Write tests
+    <small>happy path and edge cases for the latest changes</small></button>
+
+  <div class="group">Finalize · EN</div>
+  <button data-prompt="commit-en">✍️ Commit message
+    <small>conventional commits from the current diff</small></button>
+  <button data-prompt="continue-en">▶️ Continue
+    <small>or describe what is blocking you</small></button>
+
+  <hr class="divider">
+  <p class="hint">📖 Свои промпты: команда <b>Quick Prompts: Open prompt library</b> —
+     страница библиотеки (создание, правка, вставка в терминал в один клик).</p>
+  <div class="status" id="status"></div>
+
+<script>
+  'use strict'
+  var seq = 0
+  var pending = {}
+  var statusEl = document.getElementById('status')
+  var termsEl = document.getElementById('terminals')
+
+  var PROMPTS = {
+    'review-ru': 'Проведи ревью текущих изменений: найди баги, граничные случаи и проблемы безопасности. На каждое замечание предложи конкретный фикс.',
+    'tests-ru': 'Напиши тесты для последних изменений: happy path и граничные случаи. Используй тестовый фреймворк проекта.',
+    'security-ru': 'Проверь текущие изменения на уязвимости: инъекции, утечки секретов, небезопасная обработка ошибок и внешних данных.',
+    'explain-ru': 'Объясни простыми словами, что делает последний коммит и зачем он нужен.',
+    'plan-ru': 'Разбей текущую задачу на конкретные шаги с порядком реализации. Пока не реализуй — покажи план.',
+    'refactor-ru': 'Предложи рефакторинг текущего кода: дубли, именование, сложность. Без изменения поведения — сначала покажи план.',
+    'commit-ru': 'Сформулируй commit message по текущим изменениям в формате conventional commits.',
+    'continue-ru': 'Продолжай. Если что-то блокирует — коротко опиши, что нужно для продолжения.',
+    'review-en': 'Review the current changes: find bugs, edge cases and security issues. Suggest a concrete fix for each finding.',
+    'tests-en': 'Write tests for the latest changes: happy path and edge cases. Use the project test framework.',
+    'commit-en': 'Write a commit message for the current changes using conventional commits.',
+    'continue-en': 'Continue. If anything is blocking you, briefly describe what you need.'
+  }
+
+  function call(action, params) {
+    return new Promise(function (resolve) {
+      var requestId = 'req-' + ++seq
+      pending[requestId] = resolve
+      window.parent.postMessage(
+        { type: 'orca-panel-action', requestId: requestId, action: action, params: params },
+        '*'
+      )
+    })
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event.data
+    if (!data || data.type !== 'orca-panel-action-result') return
+    var resolve = pending[data.requestId]
+    if (!resolve) return
+    delete pending[data.requestId]
+    resolve(data)
+  })
+
+  function refreshTerminals() {
+    call('workspace.readContext').then(function (result) {
+      if (!result.ok || !result.value) {
+        statusEl.textContent = result.ok
+          ? 'Нет фокусного воркспейса — откройте воркспейс с агентом.'
+          : 'Ошибка: ' + (result.error || result.errorCode)
+        termsEl.innerHTML = ''
+        return
+      }
+      var terminals = result.value.terminals || []
+      termsEl.innerHTML = ''
+      if (!terminals.length) {
+        termsEl.appendChild(new Option('— в воркспейсе нет терминалов —', ''))
+        statusEl.textContent = 'Откройте терминал агента в воркспейсе «' + result.value.displayName + '».'
+        return
+      }
+      terminals.forEach(function (terminal) {
+        termsEl.appendChild(new Option(terminal.id, terminal.id))
+      })
+      statusEl.textContent = 'Воркспейс: ' + result.value.displayName + ' (' + result.value.branch + ')'
+    })
+  }
+
+  document.getElementById('refresh').addEventListener('click', refreshTerminals)
+  refreshTerminals()
+
+  var promptButtons = document.querySelectorAll('button[data-prompt]')
+  for (var i = 0; i < promptButtons.length; i++) {
+    promptButtons[i].addEventListener('click', function () {
+      var terminalId = termsEl.value
+      if (!terminalId) {
+        statusEl.textContent = 'Сначала выберите терминал агента (кнопка «Обновить»).'
+        return
+      }
+      var text = PROMPTS[this.getAttribute('data-prompt')]
+      var enter = document.getElementById('autoEnter').checked
+      call('terminal.sendText', { terminalId: terminalId, text: text, enter: enter }).then(function (result) {
+        statusEl.textContent = result.ok
+          ? (result.value.accepted ? 'Вставлено в ' + terminalId : 'Терминал отклонил ввод')
+          : 'Ошибка: ' + (result.error || result.errorCode)
+      })
+    })
+  }
+</script>
+</body>
+</html>
