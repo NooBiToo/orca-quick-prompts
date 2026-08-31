@@ -4,6 +4,8 @@
 // Слушает только 127.0.0.1.
 
 import { createServer } from 'node:http'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join as joinPath, dirname as dirName } from 'node:path'
 
