@@ -109,7 +109,7 @@ export function orcaQuickCommands(maxAgeMs = 30_000) {
       } catch {
         continue
       }
-      const commands = data?.terminalQuickCommands
+      const commands = data?.settings?.terminalQuickCommands ?? data?.terminalQuickCommands
       if (!Array.isArray(commands)) continue
       for (const command of commands) {
         const text = typeof command.prompt === 'string' ? command.prompt : command.command

@@ -16,29 +16,24 @@
     border: 1px solid var(--border, #555); background: var(--secondary, #2a2a2a);
     color: var(--foreground, #ddd); font: inherit;
   }
-  textarea { min-height: 64px; resize: vertical; font-size: 12.5px; }
-  .group { margin: 14px 0 4px; text-transform: uppercase; letter-spacing: .07em;
-           font-size: 10.5px; color: var(--muted-foreground, #999); }
-  button {
-    display: block; width: 100%; text-align: left; margin: 5px 0; padding: 7px 10px;
-    border: 1px solid var(--border, #555); border-radius: 8px;
-    background: var(--secondary, #2a2a2a); color: var(--foreground, #ddd);
-    cursor: pointer; font: inherit; line-height: 1.35;
-  }
-  button:hover { border-color: var(--accent, #4f7cff); }
-  button small { display: block; color: var(--muted-foreground, #999); font-size: 11px; margin-top: 2px; }
-  button.inline { width: auto; padding: 4px 10px; }
+  textarea { min-height: 72px; resize: vertical; font-size: 12.5px; }
   .row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; flex-wrap: wrap; }
   .row label { display: flex; gap: 5px; align-items: center; font-size: 12px; color: var(--muted-foreground, #999); }
+  button.inline { width: auto; padding: 5px 12px; margin: 0;
+    border: 1px solid var(--border, #555); border-radius: 6px;
+    background: var(--secondary, #2a2a2a); color: var(--foreground, #ddd);
+    cursor: pointer; font: inherit; }
+  button.primary { background: var(--accent, #4f7cff); color: #fff; border: 0;
+    padding: 6px 12px; margin: 0; border-radius: 6px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent, #4f7cff); }
   .status { margin-top: 8px; min-height: 1.3em; font-size: 12px; color: var(--muted-foreground, #999);
             white-space: pre-wrap; }
   .status.error { color: #ff9c9c; }
-  .divider { border: 0; border-top: 1px solid var(--border, #444); margin: 14px 0; }
 </style>
 </head>
 <body>
   <h1>Quick Prompts ⚡</h1>
-  <p class="hint">Клик по промпту вставляет текст в терминал агента выбранного воркспейса.
+  <p class="hint">Текст вставляется в терминал агента выбранного воркспейса.
      Enter не нажимается — прочитайте, поправьте и отправьте сами.</p>
 
   <label class="hint" for="terminals">Терминал агента</label>
@@ -48,51 +43,17 @@
     <label><input type="checkbox" id="autoEnter"> сразу отправлять (Enter)</label>
   </div>
 
-  <div class="card">
-    <label class="hint" for="freeText"><b>Свой текст</b> — введите любой промпт и вставьте:</label>
-    <textarea id="freeText" placeholder="Например: проверь последние изменения и предложи, что улучшить"></textarea>
-    <button class="inline" id="insertFree">⤓ Вставить свой текст</button>
-  </div>
+  <label class="hint" for="freeText"><b>Промпт</b> — введите или вставьте из буфера:</label>
+  <textarea id="freeText" placeholder="Например: проверь последние изменения и предложи, что улучшить"></textarea>
+  <button class="primary" id="insertFree">⤓ Вставить в терминал</button>
 
-  <div class="group">Ревью и качество · RU</div>
-  <button data-prompt="review-ru">🔍 Ревью изменений
-    <small>баги, граничные случаи, безопасность + конкретные фиксы</small></button>
-  <button data-prompt="tests-ru">🧪 Написать тесты
-    <small>happy path и граничные случаи для последних изменений</small></button>
-  <button data-prompt="security-ru">🛡 Проверка безопасности
-    <small>инъекции, секреты, обработка ошибок</small></button>
-
-  <div class="group">Понимание и план · RU</div>
-  <button data-prompt="explain-ru">💡 Объяснить последний коммит
-    <small>что делает и зачем — простыми словами</small></button>
-  <button data-prompt="plan-ru">🗺 Разбить задачу на шаги
-    <small>план работ перед реализацией</small></button>
-  <button data-prompt="refactor-ru">🧹 Предложить рефакторинг
-    <small>дубли, именование, сложность — без смены поведения</small></button>
-
-  <div class="group">Финал · RU</div>
-  <button data-prompt="commit-ru">✍️ Commit message
-    <small>conventional commits по текущим изменениям</small></button>
-  <button data-prompt="continue-ru">▶️ Продолжай
-    <small>или опиши, что блокирует</small></button>
-
-  <hr class="divider">
-
-  <div class="group">Review & quality · EN</div>
-  <button data-prompt="review-en">🔍 Review the diff
-    <small>bugs, edge cases, security + concrete fixes</small></button>
-  <button data-prompt="tests-en">🧪 Write tests
-    <small>happy path and edge cases for the latest changes</small></button>
-
-  <div class="group">Finalize · EN</div>
-  <button data-prompt="commit-en">✍️ Commit message
-    <small>conventional commits from the current diff</small></button>
-  <button data-prompt="continue-en">▶️ Continue
-    <small>or describe what is blocking you</small></button>
-
-  <hr class="divider">
-  <p class="hint">📖 Свои промпты: команда <b>Quick Prompts: Open prompt library</b> —
-     страница библиотеки (создание, правка, вставка в терминал в один клик).</p>
+  <hr style="border:0;border-top:1px solid var(--border,#444);margin:14px 0;">
+  <p class="hint">
+    📚 <b>Ваши команды</b> — быстрые команды из настроек Orca и свой набор
+    промптов живут в библиотеке: палитра команд →
+    <b>Quick Prompts: Open prompt library</b> (откроется страница с кнопкой
+    «Вставить» у каждой команды).
+  </p>
   <div class="status" id="status"></div>
 
 <script>
@@ -102,8 +63,7 @@
 
   // Самодиагностика: любые ошибки JS видны прямо в панели.
   window.addEventListener('error', function (event) {
-    statusEl.textContent = 'JS ERROR: ' + (event.message || 'неизвестная ошибка')
-    statusEl.className = 'status error'
+    say('JS ERROR: ' + (event.message || 'неизвестная ошибка'), true)
   })
 
   function say(text, isError) {
@@ -126,11 +86,10 @@
       } catch (error) {
         resolve({ ok: false, error: 'postMessage: ' + String(error) })
       }
-      // Мост обязан ответить; если за 8 секунд ответа нет — фиксируем это.
       setTimeout(function () {
         if (pending[requestId]) {
           delete pending[requestId]
-          resolve({ ok: false, error: 'хост не ответил за 8с (мост недоступен)' })
+          say('Хост не ответил за 8 секунд. Переустановите плагин или перезапустите Orca.', true)
         }
       }, 8000)
     })
@@ -141,24 +100,9 @@
     if (!data || data.type !== 'orca-panel-action-result') return
     var resolve = pending[data.requestId]
     if (!resolve) return
-    delete pending[data.requestId]
+    delete pending[requestId]
     resolve(data)
   })
-
-  var PROMPTS = {
-    'review-ru': 'Проведи ревью текущих изменений: найди баги, граничные случаи и проблемы безопасности. На каждое замечание предложи конкретный фикс.',
-    'tests-ru': 'Напиши тесты для последних изменений: happy path и граничные случаи. Используй тестовый фреймворк проекта.',
-    'security-ru': 'Проверь текущие изменения на уязвимости: инъекции, утечки секретов, небезопасная обработка ошибок и внешних данных.',
-    'explain-ru': 'Объясни простыми словами, что делает последний коммит и зачем он нужен.',
-    'plan-ru': 'Разбей текущую задачу на конкретные шаги с порядком реализации. Пока не реализуй — покажи план.',
-    'refactor-ru': 'Предложи рефакторинг текущего кода: дубли, именование, сложность. Без изменения поведения — сначала покажи план.',
-    'commit-ru': 'Сформулируй commit message по текущим изменениям в формате conventional commits.',
-    'continue-ru': 'Продолжай. Если что-то блокирует — коротко опиши, что нужно для продолжения.',
-    'review-en': 'Review the current changes: find bugs, edge cases and security issues. Suggest a concrete fix for each finding.',
-    'tests-en': 'Write tests for the latest changes: happy path and edge cases. Use the project test framework.',
-    'commit-en': 'Write a commit message for the current changes using conventional commits.',
-    'continue-en': 'Continue. If anything is blocking you, briefly describe what you need.'
-  }
 
   function refreshTerminals() {
     say('Запрашиваю терминалы воркспейса…')
@@ -188,7 +132,7 @@
   function insertText(text, enter) {
     var terminalId = termsEl.value
     if (!terminalId) {
-      say('Сначала выберите терминал агента (кнопка «Обновить»).', true)
+      say('Сначала выберите терминал: кликните в окно воркспейса и нажмите «Обновить».', true)
       return
     }
     call('terminal.sendText', { terminalId: terminalId, text: text, enter: enter }).then(function (result) {
@@ -215,13 +159,6 @@
     insertText(text, document.getElementById('autoEnter').checked)
     box.value = ''
   })
-
-  var promptButtons = document.querySelectorAll('button[data-prompt]')
-  for (var i = 0; i < promptButtons.length; i++) {
-    promptButtons[i].addEventListener('click', function () {
-      insertText(PROMPTS[this.getAttribute('data-prompt')], document.getElementById('autoEnter').checked)
-    })
-  }
 </script>
 </body>
 </html>
